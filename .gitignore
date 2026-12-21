@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+*.db
+*.sqlite
+*.sqlite3
+*.csv
+*.pdf
+.DS_Store
+app_backup.py
+test_ai.py
+.streamlit/secrets.toml
