@@ -43,6 +43,65 @@ if not api_key:
 
 client = genai.Client(api_key=api_key)
 MODEL = "gemini-3.5-flash-lite"
+import time
+import threading
+from datetime import datetime, timezone, timedelta
+
+MAX_SESSION_REQUESTS = 20
+MAX_DAILY_REQUESTS = 400
+MAX_MINUTE_REQUESTS = 12
+
+@st.cache_resource
+def get_api_tracker():
+    return {
+        "day": None,
+        "daily_count": 0,
+        "timestamps": [],
+        "lock": threading.Lock()
+    }
+
+def check_api_limit():
+    tracker = get_api_tracker()
+    now = time.time()
+    today = datetime.now(
+        timezone(timedelta(hours=-8))
+    ).date()
+
+    if "api_request_count" not in st.session_state:
+        st.session_state.api_request_count = 0
+
+    with tracker["lock"]:
+        if tracker["day"] != today:
+            tracker["day"] = today
+            tracker["daily_count"] = 0
+
+        tracker["timestamps"] = [
+            t for t in tracker["timestamps"]
+            if now - t < 60
+        ]
+
+        if st.session_state.api_request_count >= MAX_SESSION_REQUESTS:
+            st.warning("Session limit reached.")
+            return False
+
+        if tracker["daily_count"] >= MAX_DAILY_REQUESTS:
+            st.warning("Daily AI limit reached. Please try again tomorrow.")
+            return False
+
+        if len(tracker["timestamps"]) >= MAX_MINUTE_REQUESTS:
+            st.warning("AI service is busy. Please try again in a minute.")
+            return False
+
+        tracker["daily_count"] += 1
+        tracker["timestamps"].append(now)
+        st.session_state.api_request_count += 1
+
+        return True
+def safe_generate_content(*args, **kwargs):
+    if not check_api_limit():
+        st.stop()
+
+    return client.models.generate_content(*args, **kwargs)
 
 # PROFESSIONAL STYLING
 
@@ -178,7 +237,7 @@ def generate_question(role, interview_type, difficulty,
     Do not use emojis.
     """
 
-    response = client.models.generate_content(
+    response = safe_generate_content(
         model=MODEL,
         contents=prompt
     )
@@ -216,7 +275,7 @@ def evaluate_answer(role, question, answer):
     Clearly identify the example as illustrative.
     """
 
-    response = client.models.generate_content(
+    response = safe_generate_content(
         model=MODEL,
         contents=prompt,
         config=types.GenerateContentConfig(
@@ -238,7 +297,7 @@ def evaluate_answer(role, question, answer):
 
 def transcribe_audio(audio):
 
-    response = client.models.generate_content(
+    response = safe_generate_content(
         model=MODEL,
         contents=[
             types.Part.from_bytes(
@@ -956,7 +1015,7 @@ def generate_mock_questions(role, interview_type,
     Do not invent candidate experiences.
     """
 
-    response = client.models.generate_content(
+    response = safe_generate_content(
         model=MODEL,
         contents=prompt,
         config=types.GenerateContentConfig(
