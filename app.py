@@ -4,6 +4,8 @@ import json
 import sqlite3
 import pandas as pd
 import plotly.express as px
+import uuid
+import tempfile
 
 from datetime import datetime
 from google import genai
@@ -79,9 +81,15 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # DATABASE
+if "database_path" not in st.session_state:
+    st.session_state.temp_directory = tempfile.TemporaryDirectory()
+    st.session_state.database_path = os.path.join(
+        st.session_state.temp_directory.name,
+        "interviews.db"
+    )
 
 def initialize_database():
-    with sqlite3.connect("interviews.db") as conn:
+    with sqlite3.connect(st.session_state.database_path) as conn:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS interviews (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -102,7 +110,7 @@ def initialize_database():
 def save_interview(role, interview_type, question,
                    answer, feedback):
 
-    with sqlite3.connect("interviews.db") as conn:
+    with sqlite3.connect(st.session_state.database_path) as conn:
         conn.execute("""
             INSERT INTO interviews (
                 date, role, interview_type,
@@ -125,7 +133,7 @@ def save_interview(role, interview_type, question,
 
 
 def get_history():
-    with sqlite3.connect("interviews.db") as conn:
+    with sqlite3.connect(st.session_state.database_path) as conn:
         return pd.read_sql_query(
             "SELECT * FROM interviews ORDER BY id ASC",
             conn
@@ -423,7 +431,10 @@ for key, value in defaults.items():
 # APPLICATION HEADER
 
 st.title("Interview Coach")
-
+st.caption(
+    "Interview history is session-based. Download your reports "
+    "before refreshing or closing this page."
+)
 st.caption(
     "Personalized interview preparation and "
     "performance analytics."
